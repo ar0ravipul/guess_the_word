@@ -25,44 +25,77 @@ available for that request; set `NVIDIA_MODEL` to an available model from the
 
 ## Production deployment on AWS Elastic Beanstalk
 
-The repository includes an Elastic Beanstalk `Procfile` that runs Gunicorn,
-production settings, and a `/health` endpoint for environment health checks.
-Deploy it to an Elastic Beanstalk **Python** environment; do not use Flask's
-development server in production.
+The [CloudFormation template](cloudformation/production.yml) provisions a VPC,
+an internet-facing Elastic Beanstalk environment, a TLS-enabled and
+private ElastiCache Redis replication group, and Secrets Manager references.
+It creates the environment with a sample app; deploy this repository to it
+with the EB CLI after the stack finishes.
 
-Before deploying:
+### Before creating the stack
 
-1. Create an ElastiCache Redis OSS cache in a private subnet reachable from the
-   Elastic Beanstalk instances. Restrict its security group to the app instances
-   and enable in-transit encryption.
-2. Configure an HTTPS listener on the environment's load balancer with an ACM
-   certificate, and redirect HTTP traffic to HTTPS.
-3. Set these environment properties in Elastic Beanstalk. Keep secret values
-   out of Git:
-   - `FLASK_SECRET_KEY`: a long, random value (for example, generate one with
-     `python -c 'import secrets; print(secrets.token_urlsafe(48))'`).
-   - `REDIS_URL`: the private TLS endpoint, such as
-     `rediss://<user>:<password>@<redis-endpoint>:6379/0`.
-   - `NVIDIA_API_KEY`: required for AI-generated solo words and hints.
-   - `NVIDIA_MODEL`: optional; defaults to the model listed above.
-4. Create a load-balanced Elastic Beanstalk environment using a currently
-   supported Python platform. Deploy with the EB CLI (`eb init`, `eb create`,
-   then `eb deploy`); for automatic deployments from GitHub, configure a
-   CodePipeline.
+1. In the AWS region where you will deploy, request and validate an ACM
+   certificate for your application domain (for example, `game.example.com`).
+2. In Secrets Manager, create a secret containing only your NVIDIA API key,
+   using the default AWS-managed encryption key. Copy its ARN; do not put the
+   key in Git or in this README. If you choose a customer-managed KMS key,
+   grant the instance role `kms:Decrypt` for that key.
+3. Identify a currently supported Elastic Beanstalk Python solution stack name
+   in that region. Use a platform version released on or after March 26, 2025,
+   which supports Secrets Manager environment variables.
 
-The application refuses to start in production without `FLASK_SECRET_KEY` and
-`REDIS_URL`. Redis stores game sessions server-side and backs shared per-IP rate
-limits on AI endpoints. Session cookies are secure, HTTP-only, and same-site;
-the application also enables CSRF protection and security response headers.
-The Redis health check fails when Redis is unavailable.
+### Create the infrastructure
 
-Elastic Beanstalk, its load balancer, ElastiCache, and NVIDIA API usage can
-incur charges. Review AWS and NVIDIA pricing before deployment. The exact
-networking, TLS, scaling, and backup settings must be completed in your AWS
-account; repository configuration alone does not provision those resources.
+1. In the AWS CloudFormation console, create a stack and upload
+   `cloudformation/production.yml`.
+2. Supply the parameters: Python solution stack name, application domain, matching
+   ACM certificate ARN, and NVIDIA API key secret ARN. The application,
+   environment, EC2 instance, and Redis node parameters have defaults that
+   can be adjusted.
+3. Acknowledge the IAM resource creation and create the stack. The template
+   generates the Flask signing key and Redis auth token in Secrets Manager;
+   it does not output secret values.
+4. After the stack reaches `CREATE_COMPLETE`, create a DNS CNAME from your
+   application domain to the stack's `EnvironmentEndpoint` output.
+
+### Deploy the application
+
+From this repository directory, with the AWS CLI/EB CLI configured locally,
+replace the placeholders with the stack's outputs and your AWS region:
+
+```sh
+eb init --region YOUR_AWS_REGION
+eb use YOUR_ENVIRONMENT_NAME
+eb deploy
+```
+
+During `eb init`, select the existing application named by the stack's
+`ApplicationName` output. `eb use` takes the stack's `EnvironmentName` output.
+The environment serves a sample app until `eb deploy` publishes this project.
+The deployed app configures `/health` and redirects HTTP requests to HTTPS.
+
+The template's instance role can read only the configured application secrets.
+The NVIDIA API key, Flask key, and Redis URL are exposed to the app as
+Elastic Beanstalk environment secrets; do not add their values to source files.
+If you rotate a secret, refresh/restart the environment so Elastic Beanstalk
+loads the new value. `NVIDIA_MODEL` can optionally be set as a non-secret
+environment property; otherwise the default listed above is used.
+The app instances use public subnets so they can reach the NVIDIA API without a
+NAT gateway; their security group only permits inbound web traffic from the
+load balancer. Redis remains in private subnets.
+
+Elastic Beanstalk, its load balancer, two Redis nodes, Secrets Manager, and
+NVIDIA API usage can incur charges. The stack starts at least one EC2 instance
+and creates production Redis with automatic failover. Review AWS and NVIDIA
+pricing before creating it. Deleting the stack removes its application
+infrastructure; review retained or scheduled-for-deletion secrets and any
+backups separately.
+
+The template creates network resources and IAM roles, so the deploying AWS
+identity must be allowed to create those resources. The ACM certificate and
+NVIDIA API secret must already exist in the same region.
 
 See the [AWS Flask deployment guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/create-deploy-python-flask.html)
-and [Elastic Beanstalk Procfile guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/python-configuration-procfile.html).
+and [Elastic Beanstalk secret environment variables guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html).
 
 ## Checks
 

@@ -9,3 +9,7 @@ __pycache__/
 !.env.example
 tests/
 requirements-dev.txt
+README.md
+pyproject.toml
+.github/
+cloudformation/
