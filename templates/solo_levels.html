@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Solo Difficulty | Word Duel</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <main>
+      <section class="game-card setup-card" aria-labelledby="level-title">
+        <p class="eyebrow">Solo Player</p>
+        <h1 id="level-title">Choose a difficulty</h1>
+        <p>The harder the level, the longer the AI's word.</p>
+
+        {% if error %}
+          <p class="error" role="alert">{{ error }}</p>
+        {% endif %}
+
+        <div class="mode-menu">
+          <form action="{{ url_for('start_solo') }}" method="post">
+            <button type="submit" name="level" value="easy">
+              <strong>Easy</strong>
+              <span>3-5 letters</span>
+            </button>
+            <button type="submit" name="level" value="medium">
+              <strong>Medium</strong>
+              <span>6-7 letters</span>
+            </button>
+            <button type="submit" name="level" value="hard">
+              <strong>Hard</strong>
+              <span>8-9 letters</span>
+            </button>
+          </form>
+          <form action="{{ url_for('reset') }}" method="post">
+            <button class="secondary-button" type="submit">Back to menu</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

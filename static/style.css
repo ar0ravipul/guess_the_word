@@ -1,0 +1,269 @@
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #171b26;
+  color: #f7f8fc;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+main {
+  width: min(92vw, 620px);
+  padding: 1.25rem;
+  box-sizing: border-box;
+}
+
+.game-card {
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid #343a4a;
+  border-radius: 24px;
+  background: #232938;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 30%);
+}
+
+.setup-card {
+  text-align: center;
+}
+
+.setup-card > p:not(.eyebrow, .error) {
+  color: #b9c0d1;
+  line-height: 1.6;
+}
+
+.mode-menu {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.mode-menu form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.mode-menu button {
+  width: 100%;
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem;
+}
+
+.mode-menu button span {
+  color: #d4d8e4;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.game-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+h1,
+h2 {
+  margin: 0;
+}
+
+.eyebrow {
+  margin: 0 0 0.35rem;
+  color: #9d8cff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.word-source {
+  display: inline-block;
+  margin: 0.45rem 0 0;
+  border-radius: 999px;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.ai-source {
+  background: #354d43;
+  color: #a7efc8;
+}
+
+.fallback-source {
+  background: #4a3941;
+  color: #ffd8df;
+}
+
+.guess-form {
+  display: grid;
+  gap: 0.65rem;
+  text-align: left;
+}
+
+.setup-card .guess-form {
+  margin-top: 1.5rem;
+}
+
+.guess-form label {
+  font-weight: 750;
+}
+
+.guess-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem;
+}
+
+input {
+  min-width: 0;
+  border: 1px solid #464e62;
+  border-radius: 12px;
+  background: #171b26;
+  color: #fff;
+  padding: 0.85rem 1rem;
+  font: inherit;
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+button {
+  border: 0;
+  border-radius: 12px;
+  background: #806cf3;
+  color: #fff;
+  padding: 0.85rem 1.1rem;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #917fff;
+}
+
+.secondary-button {
+  background: #343b4d;
+  white-space: nowrap;
+}
+
+.secondary-button:hover {
+  background: #41495e;
+}
+
+.hint-area {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.hint-button {
+  background: #343b4d;
+  white-space: nowrap;
+}
+
+.hint-button:hover {
+  background: #41495e;
+}
+
+.hint {
+  margin: 0;
+  color: #d8d1ff;
+  font-weight: 700;
+}
+
+.error {
+  border: 1px solid #7c4551;
+  border-radius: 10px;
+  background: #422832;
+  color: #ffdbe2;
+  padding: 0.75rem;
+}
+
+.board {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.5rem;
+}
+
+.guess {
+  display: grid;
+  grid-template-columns: repeat(var(--tile-count, 12), 44px);
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.tile {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #4b5367;
+  border-radius: 8px;
+  background: #2c3343;
+  font-weight: 900;
+  font-size: 1.15rem;
+}
+
+.tile.correct {
+  border-color: #6bcf9b;
+  background: #4c9d73;
+}
+
+.tile.present {
+  border-color: #d4b85d;
+  background: #a98b42;
+}
+
+.tile.absent {
+  opacity: 0.72;
+  background: #414858;
+}
+
+.attempt-count {
+  margin: 1rem 0 0;
+  color: #aeb6c8;
+  text-align: center;
+  font-size: 0.88rem;
+}
+
+.result {
+  border-radius: 12px;
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  text-align: center;
+}
+
+.result.win {
+  background: #354d43;
+}
+
+.result.loss {
+  background: #4a3941;
+}
+
+.result p {
+  margin: 0.35rem 0 0;
+}
+
+@media (max-width: 520px) {
+  .game-header {
+    align-items: flex-start;
+  }
+
+  .guess-row {
+    grid-template-columns: 1fr;
+  }
+
+  .guess {
+    grid-template-columns: repeat(var(--tile-count, 12), min(44px, 7.5vw));
+  }
+
+  .tile {
+    width: min(44px, 7.5vw);
+    height: min(44px, 7.5vw);
+  }
+}
