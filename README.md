@@ -26,36 +26,29 @@ available for that request; set `NVIDIA_MODEL` to an available model from the
 ## Production deployment on AWS Elastic Beanstalk
 
 The [CloudFormation template](cloudformation/production.yml) provisions a VPC,
-an internet-facing Elastic Beanstalk environment, a TLS-enabled and
+an internet-facing HTTP Elastic Beanstalk environment, a TLS-enabled and
 private ElastiCache Redis replication group, and Secrets Manager references.
 It creates the environment with a sample app; deploy this repository to it
 with the EB CLI after the stack finishes.
 
 ### Before creating the stack
 
-1. In the AWS region where you will deploy, request and validate an ACM
-   certificate for your application domain (for example, `game.example.com`).
-2. In Secrets Manager, create a secret containing only your NVIDIA API key,
-   using the default AWS-managed encryption key. Copy its ARN; do not put the
-   key in Git or in this README. If you choose a customer-managed KMS key,
-   grant the instance role `kms:Decrypt` for that key.
-3. Identify a currently supported Elastic Beanstalk Python solution stack name
+1. Identify a currently supported Elastic Beanstalk Python solution stack name
    in that region. Use a platform version released on or after March 26, 2025,
    which supports Secrets Manager environment variables.
+2. For NVIDIA features, replace the generated NVIDIA API key secret value in
+   Secrets Manager after deployment. Do not put the key in Git or in this README.
 
 ### Create the infrastructure
 
 1. In the AWS CloudFormation console, create a stack and upload
    `cloudformation/production.yml`.
-2. Supply the parameters: Python solution stack name, application domain, matching
-   ACM certificate ARN, and NVIDIA API key secret ARN. The application,
-   environment, EC2 instance, and Redis node parameters have defaults that
-   can be adjusted.
+2. Supply the Python solution stack name. The application, environment, EC2
+   instance, and Redis node parameters have defaults that can be adjusted.
 3. Acknowledge the IAM resource creation and create the stack. The template
    generates the Flask signing key and Redis auth token in Secrets Manager;
    it does not output secret values.
-4. After the stack reaches `CREATE_COMPLETE`, create a DNS CNAME from your
-   application domain to the stack's `EnvironmentEndpoint` output.
+4. After the stack reaches `CREATE_COMPLETE`, open the `ApplicationUrl` output.
 
 ### Deploy the application
 
@@ -71,7 +64,8 @@ eb deploy
 During `eb init`, select the existing application named by the stack's
 `ApplicationName` output. `eb use` takes the stack's `EnvironmentName` output.
 The environment serves a sample app until `eb deploy` publishes this project.
-The deployed app configures `/health` and redirects HTTP requests to HTTPS.
+The deployed app exposes `/health` over HTTP. This deployment does not include
+HTTPS or a custom domain.
 
 The template's instance role can read only the configured application secrets.
 The NVIDIA API key, Flask key, and Redis URL are exposed to the app as
@@ -91,8 +85,8 @@ infrastructure; review retained or scheduled-for-deletion secrets and any
 backups separately.
 
 The template creates network resources and IAM roles, so the deploying AWS
-identity must be allowed to create those resources. The ACM certificate and
-NVIDIA API secret must already exist in the same region.
+identity must be allowed to create those resources. Before exposing this
+deployment publicly, add HTTPS, a custom domain, and a real NVIDIA API key secret.
 
 See the [AWS Flask deployment guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/create-deploy-python-flask.html)
 and [Elastic Beanstalk secret environment variables guide](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/AWSHowTo.secrets.env-vars.html).

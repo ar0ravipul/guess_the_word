@@ -16,15 +16,6 @@ Parameters:
   PythonSolutionStackName:
     Type: String
     Description: Name of a currently supported Elastic Beanstalk Python solution stack in this region.
-  ApplicationDomain:
-    Type: String
-    Description: DNS name covered by the ACM certificate, such as game.example.com.
-  CertificateArn:
-    Type: String
-    Description: ACM certificate ARN for ApplicationDomain in this AWS region.
-  NvidiaApiKeySecretArn:
-    Type: String
-    Description: ARN of a Secrets Manager secret containing only the NVIDIA API key.
   InstanceType:
     Type: String
     Default: t3.small
@@ -239,6 +230,15 @@ Resources:
             RedisHost: !GetAtt RedisReplicationGroup.PrimaryEndPoint.Address
             RedisPort: !GetAtt RedisReplicationGroup.PrimaryEndPoint.Port
 
+  NvidiaApiKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub "${AWS::StackName}/nvidia-api-key"
+      Description: NVIDIA API key for Word Duel AI word and hint generation.
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+
   ElasticBeanstalkServiceRole:
     Type: AWS::IAM::Role
     Properties:
@@ -251,7 +251,6 @@ Resources:
             Action: sts:AssumeRole
       ManagedPolicyArns:
         - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSElasticBeanstalkEnhancedHealth"
-        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSElasticBeanstalkManagedUpdatesCustomerRolePolicy"
 
   ApplicationInstanceRole:
     Type: AWS::IAM::Role
@@ -276,7 +275,7 @@ Resources:
                 Resource:
                   - !Ref FlaskSecretKey
                   - !Ref RedisConnectionSecret
-                  - !Ref NvidiaApiKeySecretArn
+                  - !Ref NvidiaApiKeySecret
 
   ApplicationInstanceProfile:
     Type: AWS::IAM::InstanceProfile
@@ -348,15 +347,6 @@ Resources:
         - Namespace: aws:elbv2:listener:default
           OptionName: Protocol
           Value: HTTP
-        - Namespace: aws:elbv2:listener:443
-          OptionName: ListenerEnabled
-          Value: "true"
-        - Namespace: aws:elbv2:listener:443
-          OptionName: Protocol
-          Value: HTTPS
-        - Namespace: aws:elbv2:listener:443
-          OptionName: SSLCertificateArns
-          Value: !Ref CertificateArn
         - Namespace: aws:elasticbeanstalk:environment:process:default
           OptionName: Port
           Value: "80"
@@ -365,13 +355,16 @@ Resources:
           Value: HTTP
         - Namespace: aws:elasticbeanstalk:environment:process:default
           OptionName: HealthCheckPath
-          Value: /
+          Value: /health
         - Namespace: aws:elasticbeanstalk:environment:proxy
           OptionName: ProxyServer
           Value: nginx
         - Namespace: aws:elasticbeanstalk:application:environment
           OptionName: APP_ENV
           Value: production
+        - Namespace: aws:elasticbeanstalk:application:environment
+          OptionName: SECURE_COOKIES
+          Value: "false"
         - Namespace: aws:elasticbeanstalk:application:environmentsecrets
           OptionName: FLASK_SECRET_KEY
           Value: !Ref FlaskSecretKey
@@ -380,12 +373,12 @@ Resources:
           Value: !Ref RedisConnectionSecret
         - Namespace: aws:elasticbeanstalk:application:environmentsecrets
           OptionName: NVIDIA_API_KEY
-          Value: !Ref NvidiaApiKeySecretArn
+          Value: !Ref NvidiaApiKeySecret
 
 Outputs:
   ApplicationUrl:
-    Description: HTTPS application domain; create a DNS CNAME to EnvironmentEndpoint.
-    Value: !Sub "https://${ApplicationDomain}"
+    Description: Elastic Beanstalk HTTP endpoint.
+    Value: !Sub "http://${ElasticBeanstalkEnvironment.EndpointURL}"
   EnvironmentEndpoint:
     Description: Elastic Beanstalk load balancer endpoint for the DNS CNAME.
     Value: !GetAtt ElasticBeanstalkEnvironment.EndpointURL

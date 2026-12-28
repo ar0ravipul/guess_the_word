@@ -240,11 +240,19 @@ def request_nvidia_hint(secret_word, guesses):
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    app_env = (
+        test_config or {}
+    ).get("APP_ENV", os.environ.get("APP_ENV", "development")).lower()
+    default_secure_cookies = "true" if app_env == "production" else "false"
     app.config.from_mapping(
-        APP_ENV=os.environ.get("APP_ENV", "development").lower(),
+        APP_ENV=app_env,
         DEBUG=False,
         SECRET_KEY=os.environ.get("FLASK_SECRET_KEY"),
         REDIS_URL=os.environ.get("REDIS_URL"),
+        SECURE_COOKIES=(
+            os.environ.get("SECURE_COOKIES", default_secure_cookies).lower()
+            == "true"
+        ),
         MAX_CONTENT_LENGTH=16 * 1024,
         PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
         SESSION_COOKIE_HTTPONLY=True,
@@ -277,7 +285,7 @@ def create_app(test_config=None):
         raise RuntimeError("REDIS_URL must use TLS (rediss://) in production.")
 
     if "SESSION_COOKIE_SECURE" not in (test_config or {}):
-        app.config["SESSION_COOKIE_SECURE"] = is_production
+        app.config["SESSION_COOKIE_SECURE"] = app.config["SECURE_COOKIES"]
     if "SESSION_COOKIE_NAME" not in (test_config or {}):
         app.config["SESSION_COOKIE_NAME"] = (
             "__Host-word-duel-session" if is_production else "word-duel-session"
