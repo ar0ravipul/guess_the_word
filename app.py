@@ -4,16 +4,26 @@ import os
 import re
 import secrets
 import ssl
+from datetime import timedelta
 from pathlib import Path
 from string import ascii_letters
 from urllib import request as urllib_request
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 
 import certifi
+from cachelib.file import FileSystemCache
 from dotenv import load_dotenv
 from flask import Flask, redirect, render_template, request, session, url_for
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from flask_session import Session
+from flask_wtf.csrf import CSRFProtect
+from redis import Redis
+from redis.exceptions import RedisError
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 MAX_GUESSES = 6
 MAX_SOLO_WORD_ATTEMPTS = 3
@@ -228,9 +238,123 @@ def request_nvidia_hint(secret_word, guesses):
         return None
 
 
-def create_app():
+def create_app(test_config=None):
     app = Flask(__name__)
-    app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(32))
+    app.config.from_mapping(
+        APP_ENV=os.environ.get("APP_ENV", "development").lower(),
+        DEBUG=False,
+        SECRET_KEY=os.environ.get("FLASK_SECRET_KEY"),
+        REDIS_URL=os.environ.get("REDIS_URL"),
+        MAX_CONTENT_LENGTH=16 * 1024,
+        PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_PATH="/",
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_PERMANENT=True,
+        SESSION_SERIALIZATION_FORMAT="json",
+        WTF_CSRF_ENABLED=True,
+    )
+    if test_config:
+        app.config.update(test_config)
+
+    app_env = app.config["APP_ENV"]
+    if app_env not in {"development", "testing", "production"}:
+        raise ValueError("APP_ENV must be development, testing, or production.")
+
+    is_production = app_env == "production"
+    if not app.config["SECRET_KEY"]:
+        if is_production:
+            raise RuntimeError("FLASK_SECRET_KEY is required in production.")
+        app.config["SECRET_KEY"] = secrets.token_urlsafe(32)
+    if is_production and len(app.config["SECRET_KEY"]) < 32:
+        raise RuntimeError("FLASK_SECRET_KEY must be at least 32 characters.")
+    if not app.config["REDIS_URL"] and is_production:
+        raise RuntimeError("REDIS_URL is required in production.")
+    if (
+        is_production
+        and urlsplit(app.config["REDIS_URL"]).scheme != "rediss"
+    ):
+        raise RuntimeError("REDIS_URL must use TLS (rediss://) in production.")
+
+    if "SESSION_COOKIE_SECURE" not in (test_config or {}):
+        app.config["SESSION_COOKIE_SECURE"] = is_production
+    if "SESSION_COOKIE_NAME" not in (test_config or {}):
+        app.config["SESSION_COOKIE_NAME"] = (
+            "__Host-word-duel-session" if is_production else "word-duel-session"
+        )
+
+    redis_client = None
+    redis_url = app.config["REDIS_URL"]
+    if redis_url:
+        redis_client = Redis.from_url(
+            redis_url,
+            socket_connect_timeout=5,
+            socket_timeout=5,
+            health_check_interval=30,
+        )
+        app.config.update(
+            SESSION_TYPE="redis",
+            SESSION_REDIS=redis_client,
+        )
+        limiter_storage_uri = redis_url
+    else:
+        session_dir = Path(app.instance_path) / "sessions"
+        session_dir.mkdir(parents=True, exist_ok=True)
+        app.config.update(
+            SESSION_TYPE="cachelib",
+            SESSION_CACHELIB=FileSystemCache(str(session_dir), threshold=500),
+        )
+        limiter_storage_uri = "memory://"
+
+    Session(app)
+    CSRFProtect(app)
+    limiter = Limiter(
+        key_func=get_remote_address,
+        storage_uri=limiter_storage_uri,
+        default_limits=[],
+        strategy="fixed-window",
+    )
+    limiter.init_app(app)
+    app.extensions["rate_limiter"] = limiter
+
+    if is_production:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=2, x_proto=1)
+
+    @app.after_request
+    def set_security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; base-uri 'self'; form-action 'self'; "
+            "frame-ancestors 'none'; object-src 'none'",
+        )
+        if request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        if is_production and request.is_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000",
+            )
+        return response
+
+    @app.get("/health")
+    def health():
+        if redis_client is not None:
+            try:
+                redis_client.ping()
+            except RedisError as exc:
+                app.logger.warning(
+                    "Health check failed because Redis is unavailable (%s).",
+                    type(exc).__name__,
+                )
+                return {"status": "unavailable"}, 503
+        return {"status": "ok"}, 200
 
     @app.get("/")
     def index():
@@ -289,6 +413,7 @@ def create_app():
         return redirect(url_for("index"))
 
     @app.post("/solo")
+    @limiter.limit("10 per hour")
     def start_solo():
         level = request.form.get("level")
         level_settings = SOLO_LEVELS.get(level)
@@ -379,6 +504,7 @@ def create_app():
         return redirect(url_for("index"))
 
     @app.post("/hint")
+    @limiter.limit("10 per hour")
     def hint():
         secret_word = session.get("secret_word")
         guesses = session.get("guesses", [])

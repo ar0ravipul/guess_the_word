@@ -1,12 +1,142 @@
 from unittest.mock import patch
 
 import pytest
+from redis import Redis
+from redis.exceptions import RedisError
 
 from app import create_app, request_nvidia_word
 
 
-def test_setup_page_renders():
+def create_test_client(config=None):
+    test_config = {
+        "TESTING": True,
+        "WTF_CSRF_ENABLED": False,
+        "RATELIMIT_ENABLED": False,
+    }
+    if config:
+        test_config.update(config)
+    return create_app(test_config).test_client()
+
+
+def test_state_changing_routes_require_csrf():
+    response = create_app().test_client().post(
+        "/setup",
+        data={"word": "planet"},
+    )
+
+    assert response.status_code == 400
+
+
+def test_post_forms_render_csrf_tokens():
     client = create_app().test_client()
+
+    setup_response = client.get("/setup")
+    solo_response = client.get("/solo")
+
+    assert b'name="csrf_token"' in setup_response.data
+    assert b'name="csrf_token"' in solo_response.data
+
+
+def test_game_state_is_stored_server_side():
+    client = create_test_client()
+
+    response = client.post("/setup", data={"word": "planet"})
+    cookie = client.get_cookie("word-duel-session")
+
+    assert response.status_code == 302
+    assert cookie is not None
+    assert "PLANET" not in cookie.value
+
+
+def test_health_check_reports_application_status():
+    response = create_test_client().get("/health")
+
+    assert response.status_code == 200
+    assert response.json == {"status": "ok"}
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+
+
+def test_health_check_fails_when_redis_is_unavailable():
+    redis_client = Redis.from_url("rediss://localhost:6379/0")
+    with (
+        patch("app.Redis.from_url", return_value=redis_client),
+        patch.object(redis_client, "ping", side_effect=RedisError("offline")),
+    ):
+        app = create_app(
+            {
+                "APP_ENV": "production",
+                "SECRET_KEY": "test-secret-with-more-than-32-characters",
+                "REDIS_URL": "rediss://localhost:6379/0",
+            }
+        )
+
+    response = app.test_client().get("/health")
+
+    assert response.status_code == 503
+    assert response.json == {"status": "unavailable"}
+
+
+def test_production_requires_secret_and_redis(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("FLASK_SECRET_KEY", raising=False)
+    monkeypatch.delenv("REDIS_URL", raising=False)
+
+    with pytest.raises(RuntimeError, match="FLASK_SECRET_KEY"):
+        create_app()
+
+    monkeypatch.setenv(
+        "FLASK_SECRET_KEY",
+        "test-secret-with-more-than-32-characters",
+    )
+    with pytest.raises(RuntimeError, match="REDIS_URL"):
+        create_app()
+
+
+def test_production_uses_secure_redis_sessions():
+    app = create_app(
+        {
+            "APP_ENV": "production",
+            "SECRET_KEY": "test-secret-with-more-than-32-characters",
+            "REDIS_URL": "rediss://localhost:6379/0",
+        }
+    )
+
+    assert app.config["SESSION_TYPE"] == "redis"
+    assert app.config["SESSION_COOKIE_NAME"] == "__Host-word-duel-session"
+    assert app.config["SESSION_COOKIE_SECURE"] is True
+    assert app.config["SESSION_COOKIE_HTTPONLY"] is True
+    assert app.config["SESSION_COOKIE_SAMESITE"] == "Lax"
+
+
+def test_production_rejects_non_tls_redis():
+    with pytest.raises(RuntimeError, match="rediss://"):
+        create_app(
+            {
+                "APP_ENV": "production",
+                "SECRET_KEY": "test-secret-with-more-than-32-characters",
+                "REDIS_URL": "redis://localhost:6379/0",
+            }
+        )
+
+
+def test_solo_endpoint_is_rate_limited():
+    client = create_test_client({"RATELIMIT_ENABLED": True})
+
+    with patch("app.request_nvidia_word", return_value=None) as request_word:
+        responses = [
+            client.post("/solo", data={"level": "easy"})
+            for _ in range(11)
+        ]
+
+    assert all(response.status_code == 503 for response in responses[:10])
+    assert responses[10].status_code == 429
+    assert request_word.call_count == 10
+
+
+def test_setup_page_renders():
+    client = create_test_client()
 
     response = client.get("/")
 
@@ -18,7 +148,7 @@ def test_setup_page_renders():
 
 
 def test_solo_difficulty_menu_shows_word_ranges():
-    response = create_app().test_client().get("/solo")
+    response = create_test_client().get("/solo")
 
     assert response.status_code == 200
     assert b"Easy" in response.data
@@ -43,7 +173,7 @@ def test_solo_level_sets_ai_word_length(
     min_length,
     max_length,
 ):
-    client = create_app().test_client()
+    client = create_test_client()
 
     with patch("app.request_nvidia_word", return_value=word) as request_word:
         response = client.post(
@@ -60,7 +190,7 @@ def test_solo_level_sets_ai_word_length(
 
 
 def test_solo_starts_with_ai_word():
-    client = create_app().test_client()
+    client = create_test_client()
 
     with patch("app.request_nvidia_word", return_value="NEBULA"):
         response = client.post(
@@ -80,7 +210,7 @@ def test_solo_starts_with_ai_word():
 
 
 def test_solo_uses_nvidia_generated_word():
-    client = create_app().test_client()
+    client = create_test_client()
 
     with patch("app.request_nvidia_word", return_value="ROCKET"):
         response = client.post(
@@ -113,7 +243,7 @@ def test_solo_handles_nvidia_response_without_text():
 
 
 def test_solo_shows_error_instead_of_using_a_hardcoded_word():
-    client = create_app().test_client()
+    client = create_test_client()
 
     with patch("app.request_nvidia_word", return_value=None):
         response = client.post("/solo", data={"level": "easy"})
@@ -125,7 +255,7 @@ def test_solo_shows_error_instead_of_using_a_hardcoded_word():
 
 
 def test_solo_retries_a_recent_word_and_saves_a_new_one():
-    client = create_app().test_client()
+    client = create_test_client()
     with client.session_transaction() as session:
         session["recent_solo_words"] = ["PUZZLE"]
 
@@ -164,7 +294,7 @@ def test_solo_reads_generated_word_from_stream():
 
 
 def test_player_can_set_word_and_make_correct_guess():
-    client = create_app().test_client()
+    client = create_test_client()
 
     setup_response = client.post("/setup", data={"word": "planet"})
     guess_response = client.post("/guess", data={"word": "planet"}, follow_redirects=True)
@@ -176,7 +306,7 @@ def test_player_can_set_word_and_make_correct_guess():
 
 
 def test_wrong_length_guess_shows_error():
-    client = create_app().test_client()
+    client = create_test_client()
     client.post("/setup", data={"word": "planet"})
 
     response = client.post("/guess", data={"word": "mars"})
@@ -186,7 +316,7 @@ def test_wrong_length_guess_shows_error():
 
 
 def test_reset_returns_to_setup():
-    client = create_app().test_client()
+    client = create_test_client()
     client.post("/setup", data={"word": "planet"})
 
     response = client.post("/reset", follow_redirects=True)
@@ -196,7 +326,7 @@ def test_reset_returns_to_setup():
 
 
 def test_hint_reports_repeating_letter():
-    client = create_app().test_client()
+    client = create_test_client()
     client.post("/setup", data={"word": "letter"})
 
     with patch("app.request_nvidia_hint", return_value=None):
@@ -211,7 +341,7 @@ def test_hint_reports_repeating_letter():
 
 
 def test_hint_reports_no_repeating_letters():
-    client = create_app().test_client()
+    client = create_test_client()
     client.post("/setup", data={"word": "planet"})
 
     with patch("app.request_nvidia_hint", return_value=None):
@@ -222,7 +352,7 @@ def test_hint_reports_no_repeating_letters():
 
 
 def test_hint_uses_ai_hint():
-    client = create_app().test_client()
+    client = create_test_client()
     client.post("/setup", data={"word": "planet"})
 
     with patch(
@@ -240,7 +370,7 @@ def test_hint_uses_ai_hint():
 
 
 def test_only_one_hint_is_allowed_per_game():
-    client = create_app().test_client()
+    client = create_test_client()
     client.post("/setup", data={"word": "planet"})
 
     with patch(

@@ -18,6 +18,7 @@
         {% endif %}
 
         <form class="guess-form" action="{{ url_for('setup') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <label for="word">Secret word</label>
           <div class="guess-row">
             <input

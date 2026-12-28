@@ -22,6 +22,7 @@
             {% endif %}
           </div>
           <form action="{{ url_for('reset') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="secondary-button" type="submit">New word</button>
           </form>
         </header>
@@ -43,6 +44,7 @@
           <div class="hint-area">
             {% if not hint_used %}
               <form action="{{ url_for('hint') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="hint-button" type="submit">Ask AI for a hint</button>
               </form>
             {% endif %}
@@ -54,6 +56,7 @@
             {% endif %}
           </div>
           <form class="guess-form" action="{{ url_for('guess') }}" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="guess">{{ player_label }}</label>
             <div class="guess-row">
               <input
