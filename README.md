@@ -9,7 +9,7 @@ Create a **Web Service** from this repository and set its root directory to
 `backend`.
 
 - Build command: `pip install -r requirements.txt`
-- Start command: `gunicorn app:app --workers 1 --threads 4 --timeout 60`
+- Start command: `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60`
 - Health check path: `/health`
 
 Set these Render environment variables:

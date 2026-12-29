@@ -37,6 +37,12 @@ async function request(path, { method = "GET", body, includeToken = true } = {})
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  const contentType = response.headers.get("content-type") || "";
+  if (response.status !== 204 && !contentType.includes("application/json")) {
+    throw new Error(
+      `The API returned a non-JSON response (HTTP ${response.status}). Check the Render API URL.`,
+    );
+  }
   const data = response.status === 204 ? {} : await response.json();
   if (!response.ok) {
     const error = new Error(data.error || "The backend request failed.");
@@ -47,6 +53,11 @@ async function request(path, { method = "GET", body, includeToken = true } = {})
 }
 
 async function ensureSession() {
+  if (!apiBase) {
+    throw new Error(
+      "Set window.WORD_DUEL_API_URL in frontend/config.js to your Render service URL, then redeploy Vercel.",
+    );
+  }
   if (token) {
     try {
       state = await request("/api/state");
@@ -241,5 +252,5 @@ app.addEventListener("submit", (event) => {
 ensureSession()
   .then(() => render())
   .catch((error) => {
-    app.innerHTML = `<p class="error" role="alert">${escapeHtml(error.message)}${apiBase ? "" : " Set the Render API URL in frontend/config.js first."}</p>`;
+    app.innerHTML = `<p class="error" role="alert">${escapeHtml(error.message)}</p>`;
   });
