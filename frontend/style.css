@@ -31,21 +31,18 @@ main {
   line-height: 1.6;
 }
 
-.mode-menu {
+.mode-menu,
+.mode-menu button {
   display: grid;
   gap: 0.75rem;
-  margin-top: 1.5rem;
 }
 
-.mode-menu form {
-  display: grid;
-  gap: 0.75rem;
+.mode-menu {
+  margin-top: 1.5rem;
 }
 
 .mode-menu button {
   width: 100%;
-  display: grid;
-  gap: 0.25rem;
   padding: 1rem;
 }
 
@@ -91,11 +88,6 @@ h2 {
   color: #a7efc8;
 }
 
-.fallback-source {
-  background: #4a3941;
-  color: #ffd8df;
-}
-
 .guess-form {
   display: grid;
   gap: 0.65rem;
@@ -103,7 +95,7 @@ h2 {
 }
 
 .setup-card .guess-form {
-  margin-top: 1.5rem;
+  margin: 1.5rem 0;
 }
 
 .guess-form label {
@@ -144,12 +136,19 @@ button:hover {
   background: #917fff;
 }
 
-.secondary-button {
+button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.secondary-button,
+.hint-button {
   background: #343b4d;
   white-space: nowrap;
 }
 
-.secondary-button:hover {
+.secondary-button:hover,
+.hint-button:hover {
   background: #41495e;
 }
 
@@ -158,15 +157,6 @@ button:hover {
   align-items: center;
   gap: 0.75rem;
   margin-bottom: 1rem;
-}
-
-.hint-button {
-  background: #343b4d;
-  white-space: nowrap;
-}
-
-.hint-button:hover {
-  background: #41495e;
 }
 
 .hint {
@@ -191,7 +181,7 @@ button:hover {
 
 .guess {
   display: grid;
-  grid-template-columns: repeat(var(--tile-count, 12), 44px);
+  grid-template-columns: repeat(var(--tile-count), 44px);
   justify-content: center;
   gap: 0.45rem;
 }
@@ -223,7 +213,8 @@ button:hover {
   background: #414858;
 }
 
-.attempt-count {
+.attempt-count,
+.loading {
   margin: 1rem 0 0;
   color: #aeb6c8;
   text-align: center;
@@ -259,11 +250,16 @@ button:hover {
   }
 
   .guess {
-    grid-template-columns: repeat(var(--tile-count, 12), min(44px, 7.5vw));
+    grid-template-columns: repeat(var(--tile-count), min(44px, 7.5vw));
   }
 
   .tile {
     width: min(44px, 7.5vw);
     height: min(44px, 7.5vw);
+  }
+
+  .hint-area {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
