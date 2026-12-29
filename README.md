@@ -49,14 +49,16 @@ cd frontend
 python3 -m http.server 3000
 ```
 
-Open http://localhost:3000. Put `NVIDIA_API_KEY` in `backend/.env` to enable
-solo games and AI hints.
-The local frontend connects to Flask on port 5001. Players enter a name and age
-in the browser; this profile is saved only in local storage and does not create
-an account. Solo words use Easy for ages 5-8, Medium for 9-12, and Hard for
-ages 13+, with age-appropriate vocabulary guidance. The AI receives only the
-age band, not the player's name or exact age. The browser excludes up to the
-last 100 completed solo words from future requests.
+Open http://localhost:3000. The local frontend connects to Flask on port 5001.
+Players enter a name and age in the browser; this profile is saved only in
+local storage and does not create an account. Solo words use Easy for ages 5-8,
+Medium for 9-12, and Hard for ages 13+, with age-appropriate vocabulary
+guidance. The AI receives only the age band, not the player's name or exact
+age. The browser excludes up to the last 100 completed solo words from future
+requests. Put `NVIDIA_API_KEY` in `backend/.env` to enable solo games and AI
+hints. Rate limiting is disabled locally; in production, solo and hint requests
+are limited to 10 per hour per client IP.
+
 
 ## Notes
 
@@ -64,6 +66,9 @@ The backend keeps active games in its process memory for up to 12 hours. A
 backend restart clears active games, so keep the Render service at one instance
 and one worker unless you add shared session storage. The API never sends the
 hidden word to the frontend until the game ends. Game tokens are held in the
-browser tab's session storage.
-Favorite words are saved in the browser's local storage and can be searched
-from the Favorites tab. Click the New word button to begin another round.
+browser tab's session storage. Favorite words are saved in the browser's local
+storage and can be searched from the Favorites tab. To prevent accidental
+resets, hold the New word button; keyboard activation resets immediately. The
+browser also remembers the last 100 completed solo words and asks the API to
+exclude them, including after a reload or backend restart.
+

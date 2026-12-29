@@ -189,6 +189,48 @@ def test_solo_uses_ai_word_and_hint_falls_back_when_ai_unavailable():
     assert hint.json["hint_used"] is True
 
 
+def test_solo_skips_words_from_persisted_browser_history():
+    client = create_client()
+    token = create_game(client)
+
+    with patch(
+        "app.request_nvidia_word",
+        side_effect=["GARDEN", "ORANGE"],
+    ) as request_word:
+        start = client.post(
+            "/api/solo",
+            headers=auth(token),
+            json={"level": "medium", "excluded_words": ["garden", "bad"]},
+        )
+
+    assert start.status_code == 200
+    assert request_word.call_count == 2
+    assert request_word.call_args_list[0].args == (["GARDEN", "BAD"], 6, 7)
+    assert request_word.call_args_list[1].args == (["GARDEN", "BAD"], 6, 7)
+
+
+def test_api_requires_a_valid_game_token():
+    response = create_client().get("/api/state")
+
+    assert response.status_code == 401
+    assert response.json["error"] == "Game session is missing or expired."
+
+
+def test_rate_limiting_is_disabled_in_development(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
+    app = create_app({"TESTING": True})
+
+    assert app.config["RATELIMIT_ENABLED"] is False
+
+
+def test_rate_limiting_is_enabled_in_production(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    app = create_app({"TESTING": True})
+
+    assert app.config["RATELIMIT_ENABLED"] is True
+
+
+
 def test_cors_allows_configured_frontend_origin():
     client = create_app(
         {

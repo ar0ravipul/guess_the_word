@@ -1,6 +1,7 @@
 const app = document.querySelector("#app");
 const tabs = document.querySelector("#app-tabs");
 const playerBar = document.querySelector("#player-bar");
+
 const main = document.querySelector("main");
 const apiBase =
   window.WORD_DUEL_API_URL ||
@@ -8,6 +9,8 @@ const apiBase =
     ? "http://127.0.0.1:5001"
     : "");
 const tokenKey = "word-duel-session";
+const favoritesKey = "guess-the-word-favorites";
+const recentSoloWordsKey = "guess-the-word-recent-solo-words";
 let token = sessionStorage.getItem(tokenKey);
 const favoritesKey = "guess-the-word-favorites";
 const recentSoloWordsKey = "guess-the-word-recent-solo-words";
@@ -24,6 +27,8 @@ let favorites = loadFavorites();
 let recentSoloWords = loadRecentSoloWords();
 let searchOpen = false;
 let favoritesQuery = "";
+let holdTimer = 0;
+let holdButton = null;
 let hasRendered = false;
 let lastPointer = null;
 
@@ -45,6 +50,7 @@ function loadPlayerProfile() {
     return null;
   }
 }
+
 
 function loadFavorites() {
   try {
@@ -140,10 +146,22 @@ async function request(path, { method = "GET", body, includeToken = true } = {})
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (response.status === 429) {
+    const retryAfter = response.headers.get("Retry-After");
+    const retryMinutes =
+      retryAfter && Number.isFinite(Number(retryAfter))
+        ? Math.max(1, Math.ceil(Number(retryAfter) / 60))
+        : null;
+    throw new Error(
+      retryMinutes
+        ? `Too many requests. Try again in about ${retryMinutes} minute${retryMinutes === 1 ? "" : "s"}.`
+        : "Too many requests. Please try again later.",
+    );
+  }
   const contentType = response.headers.get("content-type") || "";
   if (response.status !== 204 && !contentType.includes("application/json")) {
     throw new Error(
-      `The API returned a non-JSON response (HTTP ${response.status}). Check the Render API URL.`,
+      `The API returned a non-JSON response (HTTP ${response.status}). Check the API URL.`,
     );
   }
   const data = response.status === 204 ? {} : await response.json();
@@ -237,6 +255,7 @@ function renderPlayerForm(message = "") {
       </form>
     </div>
     ${busy ? loadingStatus() : ""}`;
+
 }
 
 function renderFavorites(message = "") {
@@ -317,7 +336,7 @@ function renderSoloMenu(message = "") {
         ${button("<strong>Start a word</strong><span>Difficulty is set from your age</span>", "start-solo", "", settings.level)}
         ${button("Back to menu", "menu", "secondary-button")}
       </div>
-      ${busy ? loadingStatus() : ""}
+      ${busy && !activeLevel ? loadingStatus() : ""}
     </div>`;
 }
 
@@ -361,9 +380,12 @@ function renderGame(message = "") {
     ? `<p class="hint" role="status"><strong>${state.hint_source === "nvidia" ? "AI hint:" : "Fallback hint:"}</strong> ${escapeHtml(state.hint)}</p>`
     : "";
   const result = ended
-    ? `<div class="result ${state.won ? "win" : "loss"}" role="status">
-        <h2>${state.won ? "You found it!" : "So close!"}</h2>
-        <p>The word was <strong>${escapeHtml(state.secret_word)}</strong>.</p>
+    ? `<div class="result ${state.won ? "win" : "loss"}">
+        <div role="status">
+          <h2>${state.won ? "You found it!" : "So close!"}</h2>
+          <p>The word was <strong>${escapeHtml(state.secret_word)}</strong>.</p>
+        </div>
+        ${favoriteButton(state.secret_word)}
       </div>`
     : `<div class="hint-area">
         ${!state.hint_used ? button("Ask AI for a hint", "hint", "hint-button") : ""}
@@ -385,7 +407,7 @@ function renderGame(message = "") {
         <h1>Guess the Word</h1>
         ${state.mode === "solo" ? '<p class="word-source ai-source">AI provided</p>' : ""}
       </div>
-      ${button("New word", "reset", "secondary-button")}
+      <button type="button" class="secondary-button hold-confirm" data-action="reset" title="Hold to start a new word" aria-label="Hold to start a new word. Keyboard activation resets immediately."><span class="hold-label">New word</span><span class="hold-hint">Hold to confirm</span></button>
     </header>
     ${result}
     <div class="board" aria-label="Guess history">${board}</div>
@@ -398,6 +420,7 @@ function render(message = "") {
   if (!profile) {
     renderPlayerForm(message);
   } else if (activeTab === "favorites") {
+
     renderFavorites(message);
   } else if (state.mode) {
     renderGame(message);
@@ -430,6 +453,7 @@ async function run(action, loadingMessage = "Working...", progressLevel = "") {
     if (error.status === 401 && profile) {
       clearGameSession();
     }
+
   } finally {
     busy = false;
     activeLevel = "";
@@ -446,6 +470,44 @@ function toggleFavorite(word) {
   render();
 }
 
+function cancelHold() {
+  if (holdTimer) {
+    window.clearTimeout(holdTimer);
+    holdTimer = 0;
+  }
+  if (holdButton) {
+    holdButton.classList.remove("is-holding");
+    const hint = holdButton.querySelector(".hold-hint");
+    if (hint) {
+      hint.textContent = "Hold to confirm";
+    }
+    holdButton.setAttribute(
+      "aria-label",
+      "Hold to start a new word. Keyboard activation resets immediately.",
+    );
+    holdButton = null;
+  }
+}
+
+function startHold(buttonTarget) {
+  if (busy) {
+    return;
+  }
+  cancelHold();
+  holdButton = buttonTarget;
+  holdButton.classList.add("is-holding");
+  const hint = holdButton.querySelector(".hold-hint");
+  if (hint) {
+    hint.textContent = "Keep holding...";
+  }
+  holdButton.setAttribute("aria-label", "Keep holding to start a new word");
+  holdTimer = window.setTimeout(() => {
+    holdTimer = 0;
+    holdButton = null;
+    run(() => request("/api/reset", { method: "POST", body: {} }));
+  }, 850);
+}
+
 function applyMotion(event) {
   const supportsMotion =
     window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
@@ -455,7 +517,11 @@ function applyMotion(event) {
   }
 
   const targetButton = event.target.closest("button");
-  if (targetButton && main.contains(targetButton)) {
+  if (
+    targetButton &&
+    main.contains(targetButton) &&
+    !targetButton.classList.contains("hold-confirm")
+  ) {
     const bounds = targetButton.getBoundingClientRect();
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
@@ -508,7 +574,7 @@ tabs.addEventListener("click", (event) => {
 
 app.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
-  if (!target || busy) {
+  if (!target) {
     return;
   }
   const { action, level } = target.dataset;
@@ -523,6 +589,9 @@ app.addEventListener("click", (event) => {
     if (searchOpen) {
       app.querySelector("#favorite-search").focus();
     }
+  } else if (busy) {
+    return;
+
   } else if (action === "menu") {
     renderMenu();
   } else if (action === "solo-menu") {
@@ -539,6 +608,7 @@ app.addEventListener("click", (event) => {
             age: profile.age,
             excluded_words: recentSoloWords,
           },
+
         }),
       "The AI is choosing a word...",
       level,
@@ -549,7 +619,28 @@ app.addEventListener("click", (event) => {
       "Getting your hint...",
     );
   } else if (action === "reset") {
-    run(() => request("/api/reset", { method: "POST", body: {} }));
+    if (event.detail === 0) {
+      run(() => request("/api/reset", { method: "POST", body: {} }));
+    }
+  }
+});
+
+app.addEventListener("input", (event) => {
+  if (event.target.id !== "favorite-search") {
+    return;
+  }
+  favoritesQuery = event.target.value;
+  const query = favoritesQuery.trim().toLowerCase();
+  let matches = 0;
+  app.querySelectorAll(".favorite-row").forEach((row) => {
+    row.hidden = !row.dataset.favoriteWord.toLowerCase().includes(query);
+    if (!row.hidden) {
+      matches += 1;
+    }
+  });
+  const emptySearch = app.querySelector(".empty-search");
+  if (emptySearch) {
+    emptySearch.hidden = matches > 0;
   }
 });
 
@@ -633,19 +724,39 @@ main.addEventListener("pointerdown", (event) => {
   void targetButton.offsetWidth;
   targetButton.classList.add("origin-active");
   window.setTimeout(() => targetButton.classList.remove("origin-active"), 600);
+  if (targetButton.dataset.action === "reset" && event.isPrimary) {
+    targetButton.setPointerCapture(event.pointerId);
+    startHold(targetButton);
+  }
 });
 
 main.addEventListener("pointermove", applyMotion);
-main.addEventListener("pointerout", resetMotion);
+main.addEventListener("pointerout", (event) => {
+  resetMotion(event);
+  if (
+    holdButton &&
+    event.target.closest("button") === holdButton &&
+    !holdButton.contains(event.relatedTarget)
+  ) {
+    cancelHold();
+  }
+});
+
 app.addEventListener("pointerleave", () => {
   app.style.setProperty("--tilt-x", "0deg");
   app.style.setProperty("--tilt-y", "0deg");
   app.classList.remove("is-tilting");
   lastPointer = null;
 });
+window.addEventListener("pointerup", cancelHold);
+window.addEventListener("pointercancel", cancelHold);
+
 
 ensureSession()
   .then(() => render())
   .catch((error) => {
     app.innerHTML = `<p class="error" role="alert">${escapeHtml(error.message)}</p>`;
+    renderTabs();
+    app.classList.add("content-handoff");
+    hasRendered = true;
   });
