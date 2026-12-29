@@ -263,6 +263,253 @@ button:disabled {
   margin: 0.35rem 0 0;
 }
 
+.app-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  margin-bottom: 0.75rem;
+  padding: 0.3rem;
+  border: 1px solid #343a4a;
+  border-radius: 15px;
+  background: #202533;
+}
+
+.app-tabs[hidden],
+.player-bar[hidden] {
+  display: none;
+}
+
+.player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+  color: #b9c0d1;
+  font-size: 0.9rem;
+}
+
+.player-bar strong {
+  color: #f7f8fc;
+}
+
+.app-tabs .tab-glider {
+  position: absolute;
+  inset: 0.3rem auto 0.3rem 0.3rem;
+  width: calc(50% - 0.3rem);
+  border-radius: 11px;
+  background: #806cf3;
+  box-shadow: 0 4px 14px rgb(128 108 243 / 30%);
+  transition: transform 420ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.app-tabs.favorites-active .tab-glider {
+  transform: translateX(100%);
+}
+
+.app-tabs button {
+  z-index: 1;
+  min-height: 2.7rem;
+  background: transparent;
+}
+
+.app-tabs button:hover,
+.app-tabs button:active {
+  background: transparent;
+}
+
+.favorite-count {
+  display: inline-grid;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  place-items: center;
+  margin-left: 0.25rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 18%);
+  font-size: 0.75rem;
+}
+
+.favorites-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.search-expand {
+  width: 0;
+  max-width: 100%;
+  margin: 0.75rem 0 0 auto;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    width 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 220ms ease;
+}
+
+.search-expand.is-open {
+  width: min(100%, 22rem);
+  opacity: 1;
+}
+
+.search-expand input {
+  width: 100%;
+  box-sizing: border-box;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.favorites-list {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.favorite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid #3a4152;
+  border-radius: 12px;
+  padding: 0.65rem 0.8rem 0.65rem 1rem;
+  text-align: left;
+  animation: content-handoff 300ms ease both;
+}
+
+.favorite-row > div {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.favorite-row > div span,
+.empty-favorites,
+.empty-search {
+  color: #aeb6c8;
+  font-size: 0.85rem;
+}
+
+.favorite-button {
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0.55rem;
+  border-radius: 50%;
+  background: #343b4d;
+  color: #ff8296;
+}
+
+.favorite-button svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  overflow: visible;
+}
+
+.favorite-button path {
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  transform-origin: center;
+  transition:
+    fill 250ms ease,
+    stroke 250ms ease;
+}
+
+.favorite-button.is-saved path {
+  fill: currentColor;
+  stroke: #ffb1bf;
+  animation: liquid-heart 560ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.favorite-button:active svg {
+  animation: toggle-squash 220ms ease;
+}
+
+.progress-button {
+  display: grid;
+  gap: 0.65rem;
+  text-align: left;
+}
+
+.button-progress {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 0.22rem;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 25%);
+}
+
+.button-progress::after {
+  position: absolute;
+  inset: 0 auto 0 -45%;
+  width: 45%;
+  content: "";
+  border-radius: inherit;
+  background: #fff;
+  animation: progress-glide 1.2s ease-in-out infinite;
+}
+
+.skeleton-handoff {
+  display: grid;
+  gap: 1rem;
+}
+
+.skeleton {
+  display: block;
+  height: 1rem;
+  border-radius: 8px;
+  background: linear-gradient(100deg, #2d3444 25%, #41495b 42%, #2d3444 62%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.3s linear infinite;
+}
+
+.skeleton-eyebrow {
+  width: 7rem;
+  height: 0.65rem;
+}
+
+.skeleton-title {
+  width: 70%;
+  height: 2.1rem;
+}
+
+.skeleton-copy {
+  width: 90%;
+  height: 1rem;
+}
+
+.skeleton-button {
+  width: 100%;
+  height: 3.2rem;
+  margin-top: 0.3rem;
+}
+
+.content-handoff {
+  animation: content-handoff 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.empty-search[hidden] {
+  display: none;
+}
+
 @media (max-width: 520px) {
   .game-header {
     align-items: flex-start;

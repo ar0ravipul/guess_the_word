@@ -14,8 +14,15 @@
   </head>
   <body>
     <main>
+      <div id="player-bar" class="player-bar" hidden></div>
+      <nav id="app-tabs" class="app-tabs" role="tablist" aria-label="Game sections"></nav>
       <section id="app" class="game-card" aria-live="polite">
-        <p>Loading Guess the Word...</p>
+        <div class="skeleton-handoff" role="status" aria-label="Loading Guess the Word">
+          <span class="skeleton skeleton-eyebrow"></span>
+          <span class="skeleton skeleton-title"></span>
+          <span class="skeleton skeleton-copy"></span>
+          <span class="skeleton skeleton-button"></span>
+        </div>
       </section>
     </main>
     <script src="config.js"></script>

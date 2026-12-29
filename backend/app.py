@@ -20,14 +20,31 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 MAX_GUESSES = 6
 MAX_SOLO_WORD_ATTEMPTS = 3
-RECENT_SOLO_WORD_LIMIT = 20
+RECENT_SOLO_WORD_LIMIT = 100
 GAME_TTL_SECONDS = 12 * 60 * 60
+NVIDIA_REQUEST_TIMEOUT_SECONDS = 30
 SOLO_LEVELS = {
     "easy": {"label": "Easy", "min_length": 3, "max_length": 5},
     "medium": {"label": "Medium", "min_length": 6, "max_length": 7},
     "hard": {"label": "Hard", "min_length": 8, "max_length": 9},
 }
 logger = logging.getLogger(__name__)
+
+
+def age_word_settings(age):
+    if age <= 8:
+        return {"level": "easy", "age_band": "5-8", "guidance": "young readers"}
+    if age <= 12:
+        return {
+            "level": "medium",
+            "age_band": "9-12",
+            "guidance": "school-age readers",
+        }
+    return {
+        "level": "hard",
+        "age_band": "13+",
+        "guidance": "teen and adult readers",
+    }
 
 
 def normalize_word(value):
@@ -46,7 +63,11 @@ def repeated_letter_hint(secret_word):
 
 def open_nvidia_request(http_request):
     context = ssl.create_default_context(cafile=certifi.where())
-    return urllib_request.urlopen(http_request, timeout=10, context=context)
+    return urllib_request.urlopen(
+        http_request,
+        timeout=NVIDIA_REQUEST_TIMEOUT_SECONDS,
+        context=context,
+    )
 
 
 def read_nvidia_stream(response):
@@ -96,7 +117,12 @@ def _nvidia_request(payload):
         return read_nvidia_stream(response)
 
 
-def request_nvidia_word(excluded_words=(), min_length=3, max_length=9):
+def request_nvidia_word(
+    excluded_words=(),
+    min_length=3,
+    max_length=9,
+    age_guidance="general audience",
+):
     api_key = os.environ.get("NVIDIA_API_KEY")
     if not api_key:
         logger.warning("NVIDIA_API_KEY is not configured.")
@@ -114,7 +140,8 @@ def request_nvidia_word(excluded_words=(), min_length=3, max_length=9):
                 "role": "user",
                 "content": (
                     "Choose a fresh, common English word for a word guessing "
-                    f"game. Reply with exactly one word of {min_length} to "
+                    f"game for {age_guidance}. Use familiar, age-appropriate "
+                    f"vocabulary. Reply with exactly one word of {min_length} to "
                     f"{max_length} letters and no explanation. "
                     f"Do not use these recent words: {exclusions}."
                 ),
@@ -294,13 +321,14 @@ def _json_payload():
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    app_env = os.environ.get("APP_ENV", "development").lower()
     app.config.from_mapping(
-        APP_ENV=os.environ.get("APP_ENV", "development").lower(),
+        APP_ENV=app_env,
         FRONTEND_ORIGIN=os.environ.get("FRONTEND_ORIGIN", ""),
         MAX_CONTENT_LENGTH=16 * 1024,
         RATELIMIT_STORAGE_URI="memory://",
         RATELIMIT_DEFAULT=[],
-        RATELIMIT_ENABLED=True,
+        RATELIMIT_ENABLED=app_env == "production",
     )
     if test_config:
         app.config.update(test_config)
@@ -371,8 +399,12 @@ def create_app(test_config=None):
     @app.post("/api/session")
     def create_session():
         token = secrets.token_urlsafe(32)
-        game_cache.set(token, _new_game())
-        return jsonify(token=token, state=_serialize_game(_new_game())), 201
+        game = _new_game()
+        game_cache.set(token, game)
+        return jsonify(
+            token=token,
+            state=_serialize_game(game),
+        ), 201
 
     @app.get("/api/state")
     def state():
@@ -398,18 +430,37 @@ def create_app(test_config=None):
     @limiter.limit("10 per hour")
     def start_solo():
         payload = _json_payload()
-        level = payload.get("level")
-        level_settings = SOLO_LEVELS.get(level)
-        if not level_settings:
-            return jsonify(error="Choose Easy, Medium, or Hard."), 400
+        age = payload.get("age")
+        if isinstance(age, bool) or not isinstance(age, int) or not 5 <= age <= 120:
+            return jsonify(error="Enter an age between 5 and 120."), 400
 
-        recent_words = g.game["recent_solo_words"]
+        age_settings = age_word_settings(age)
+        level = age_settings["level"]
+        level_settings = SOLO_LEVELS[level]
+
+        client_words = payload.get("excluded_words", [])
+        if not isinstance(client_words, list):
+            client_words = []
+        candidate_words = [
+            *g.game["recent_solo_words"],
+            *(
+                normalize_word(word)
+                for word in client_words
+                if isinstance(word, str)
+            ),
+        ]
+        recent_words = list(
+            dict.fromkeys(
+                word for word in candidate_words if 3 <= len(word) <= 9
+            )
+        )[-RECENT_SOLO_WORD_LIMIT:]
         secret_word = None
         for _ in range(MAX_SOLO_WORD_ATTEMPTS):
             ai_word = request_nvidia_word(
                 recent_words,
                 level_settings["min_length"],
                 level_settings["max_length"],
+                age_guidance=age_settings["guidance"],
             )
             if not ai_word:
                 break

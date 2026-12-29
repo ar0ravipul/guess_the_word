@@ -39,7 +39,7 @@ cd backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-flask --app app run
+flask --app app run --port 5001
 ```
 
 In another terminal:
@@ -51,6 +51,12 @@ python3 -m http.server 3000
 
 Open http://localhost:3000. Put `NVIDIA_API_KEY` in `backend/.env` to enable
 solo games and AI hints.
+The local frontend connects to Flask on port 5001. Players enter a name and age
+in the browser; this profile is saved only in local storage and does not create
+an account. Solo words use Easy for ages 5-8, Medium for 9-12, and Hard for
+ages 13+, with age-appropriate vocabulary guidance. The AI receives only the
+age band, not the player's name or exact age. The browser excludes up to the
+last 100 completed solo words from future requests.
 
 ## Notes
 
@@ -59,3 +65,5 @@ backend restart clears active games, so keep the Render service at one instance
 and one worker unless you add shared session storage. The API never sends the
 hidden word to the frontend until the game ends. Game tokens are held in the
 browser tab's session storage.
+Favorite words are saved in the browser's local storage and can be searched
+from the Favorites tab. Click the New word button to begin another round.
