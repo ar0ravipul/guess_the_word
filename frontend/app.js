@@ -9,6 +9,7 @@ let token = sessionStorage.getItem(tokenKey);
 let state;
 let screen = "menu";
 let busy = false;
+let busyMessage = "Working...";
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => {
@@ -82,14 +83,18 @@ async function ensureSession() {
 }
 
 function button(label, action, className = "", level = "") {
-  return `<button type="button" data-action="${action}" data-level="${level}" class="${className}">${label}</button>`;
+  return `<button type="button" data-action="${action}" data-level="${level}" class="${className}"${busy ? " disabled" : ""}>${label}</button>`;
+}
+
+function loadingStatus() {
+  return `<p class="loading" role="status"><span class="spinner" aria-hidden="true"></span>${escapeHtml(busyMessage)}</p>`;
 }
 
 function renderMenu(message = "") {
   screen = "menu";
   app.innerHTML = `
     <div class="setup-card">
-      <p class="eyebrow">Word Duel</p>
+      <p class="eyebrow">Guess the Word</p>
       <h1>Choose your mode</h1>
       <p>Play against an AI-chosen word, or challenge a friend.</p>
       ${message ? `<p class="error" role="alert">${escapeHtml(message)}</p>` : ""}
@@ -114,6 +119,7 @@ function renderSoloMenu(message = "") {
         ${button("<strong>Hard</strong><span>8-9 letters</span>", "start-solo", "", "hard")}
         ${button("Back to menu", "menu", "secondary-button")}
       </div>
+      ${busy ? loadingStatus() : ""}
     </div>`;
 }
 
@@ -175,7 +181,7 @@ function renderGame(message = "") {
     <header class="game-header">
       <div>
         <p class="eyebrow">${escapeHtml(title)}</p>
-        <h1>Word Duel</h1>
+        <h1>Guess the Word</h1>
         ${state.mode === "solo" ? '<p class="word-source ai-source">AI provided</p>' : ""}
       </div>
       ${button("New word", "reset", "secondary-button")}
@@ -183,7 +189,7 @@ function renderGame(message = "") {
     ${result}
     <div class="board" aria-label="Guess history">${board}</div>
     ${!ended ? `<p class="attempt-count">${state.attempts} / ${state.max_guesses} guesses</p>` : ""}
-    ${busy ? '<p class="loading" role="status">Working...</p>' : ""}`;
+    ${busy ? loadingStatus() : ""}`;
 }
 
 function render(message = "") {
@@ -198,10 +204,11 @@ function render(message = "") {
   }
 }
 
-async function run(action) {
+async function run(action, loadingMessage = "Working...") {
   if (busy) {
     return;
   }
+  busyMessage = loadingMessage;
   busy = true;
   render();
   try {
@@ -227,9 +234,15 @@ app.addEventListener("click", (event) => {
   } else if (action === "setup-menu") {
     renderSetup();
   } else if (action === "start-solo") {
-    run(() => request("/api/solo", { method: "POST", body: { level } }));
+    run(
+      () => request("/api/solo", { method: "POST", body: { level } }),
+      "The AI is choosing a word...",
+    );
   } else if (action === "hint") {
-    run(() => request("/api/hint", { method: "POST", body: {} }));
+    run(
+      () => request("/api/hint", { method: "POST", body: {} }),
+      "Getting your hint...",
+    );
   } else if (action === "reset") {
     run(() => request("/api/reset", { method: "POST", body: {} }));
   }

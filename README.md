@@ -1,4 +1,4 @@
-# Word Duel
+# Guess the Word
 
 The project is split into a static frontend for Vercel and a Flask JSON API for
 Render.

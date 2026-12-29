@@ -111,19 +111,19 @@ def test_cors_allows_configured_frontend_origin():
     client = create_app(
         {
             "TESTING": True,
-            "FRONTEND_ORIGIN": "https://word-duel.vercel.app",
+            "FRONTEND_ORIGIN": "https://guesstheword-game.vercel.app",
         }
     ).test_client()
 
     response = client.options(
         "/api/session",
         headers={
-            "Origin": "https://word-duel.vercel.app",
+            "Origin": "https://guesstheword-game.vercel.app",
             "Access-Control-Request-Method": "POST",
         },
     )
 
     assert response.status_code == 204
     assert response.headers["Access-Control-Allow-Origin"] == (
-        "https://word-duel.vercel.app"
+        "https://guesstheword-game.vercel.app"
     )
