@@ -12,8 +12,6 @@ const tokenKey = "word-duel-session";
 const favoritesKey = "guess-the-word-favorites";
 const recentSoloWordsKey = "guess-the-word-recent-solo-words";
 let token = sessionStorage.getItem(tokenKey);
-const favoritesKey = "guess-the-word-favorites";
-const recentSoloWordsKey = "guess-the-word-recent-solo-words";
 const playerProfileKey = "guess-the-word-player-profile";
 let state;
 let profile = loadPlayerProfile();
@@ -27,8 +25,6 @@ let favorites = loadFavorites();
 let recentSoloWords = loadRecentSoloWords();
 let searchOpen = false;
 let favoritesQuery = "";
-let holdTimer = 0;
-let holdButton = null;
 let hasRendered = false;
 let lastPointer = null;
 
@@ -407,7 +403,7 @@ function renderGame(message = "") {
         <h1>Guess the Word</h1>
         ${state.mode === "solo" ? '<p class="word-source ai-source">AI provided</p>' : ""}
       </div>
-      <button type="button" class="secondary-button hold-confirm" data-action="reset" title="Hold to start a new word" aria-label="Hold to start a new word. Keyboard activation resets immediately."><span class="hold-label">New word</span><span class="hold-hint">Hold to confirm</span></button>
+      ${button("New word", "reset", "secondary-button")}
     </header>
     ${result}
     <div class="board" aria-label="Guess history">${board}</div>
@@ -470,44 +466,6 @@ function toggleFavorite(word) {
   render();
 }
 
-function cancelHold() {
-  if (holdTimer) {
-    window.clearTimeout(holdTimer);
-    holdTimer = 0;
-  }
-  if (holdButton) {
-    holdButton.classList.remove("is-holding");
-    const hint = holdButton.querySelector(".hold-hint");
-    if (hint) {
-      hint.textContent = "Hold to confirm";
-    }
-    holdButton.setAttribute(
-      "aria-label",
-      "Hold to start a new word. Keyboard activation resets immediately.",
-    );
-    holdButton = null;
-  }
-}
-
-function startHold(buttonTarget) {
-  if (busy) {
-    return;
-  }
-  cancelHold();
-  holdButton = buttonTarget;
-  holdButton.classList.add("is-holding");
-  const hint = holdButton.querySelector(".hold-hint");
-  if (hint) {
-    hint.textContent = "Keep holding...";
-  }
-  holdButton.setAttribute("aria-label", "Keep holding to start a new word");
-  holdTimer = window.setTimeout(() => {
-    holdTimer = 0;
-    holdButton = null;
-    run(() => request("/api/reset", { method: "POST", body: {} }));
-  }, 850);
-}
-
 function applyMotion(event) {
   const supportsMotion =
     window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
@@ -517,11 +475,7 @@ function applyMotion(event) {
   }
 
   const targetButton = event.target.closest("button");
-  if (
-    targetButton &&
-    main.contains(targetButton) &&
-    !targetButton.classList.contains("hold-confirm")
-  ) {
+  if (targetButton && main.contains(targetButton)) {
     const bounds = targetButton.getBoundingClientRect();
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
@@ -619,28 +573,7 @@ app.addEventListener("click", (event) => {
       "Getting your hint...",
     );
   } else if (action === "reset") {
-    if (event.detail === 0) {
-      run(() => request("/api/reset", { method: "POST", body: {} }));
-    }
-  }
-});
-
-app.addEventListener("input", (event) => {
-  if (event.target.id !== "favorite-search") {
-    return;
-  }
-  favoritesQuery = event.target.value;
-  const query = favoritesQuery.trim().toLowerCase();
-  let matches = 0;
-  app.querySelectorAll(".favorite-row").forEach((row) => {
-    row.hidden = !row.dataset.favoriteWord.toLowerCase().includes(query);
-    if (!row.hidden) {
-      matches += 1;
-    }
-  });
-  const emptySearch = app.querySelector(".empty-search");
-  if (emptySearch) {
-    emptySearch.hidden = matches > 0;
+    run(() => request("/api/reset", { method: "POST", body: {} }));
   }
 });
 
@@ -724,23 +657,10 @@ main.addEventListener("pointerdown", (event) => {
   void targetButton.offsetWidth;
   targetButton.classList.add("origin-active");
   window.setTimeout(() => targetButton.classList.remove("origin-active"), 600);
-  if (targetButton.dataset.action === "reset" && event.isPrimary) {
-    targetButton.setPointerCapture(event.pointerId);
-    startHold(targetButton);
-  }
 });
 
 main.addEventListener("pointermove", applyMotion);
-main.addEventListener("pointerout", (event) => {
-  resetMotion(event);
-  if (
-    holdButton &&
-    event.target.closest("button") === holdButton &&
-    !holdButton.contains(event.relatedTarget)
-  ) {
-    cancelHold();
-  }
-});
+main.addEventListener("pointerout", resetMotion);
 
 app.addEventListener("pointerleave", () => {
   app.style.setProperty("--tilt-x", "0deg");
@@ -748,10 +668,6 @@ app.addEventListener("pointerleave", () => {
   app.classList.remove("is-tilting");
   lastPointer = null;
 });
-window.addEventListener("pointerup", cancelHold);
-window.addEventListener("pointercancel", cancelHold);
-
-
 ensureSession()
   .then(() => render())
   .catch((error) => {

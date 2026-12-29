@@ -67,8 +67,7 @@ backend restart clears active games, so keep the Render service at one instance
 and one worker unless you add shared session storage. The API never sends the
 hidden word to the frontend until the game ends. Game tokens are held in the
 browser tab's session storage. Favorite words are saved in the browser's local
-storage and can be searched from the Favorites tab. To prevent accidental
-resets, hold the New word button; keyboard activation resets immediately. The
-browser also remembers the last 100 completed solo words and asks the API to
-exclude them, including after a reload or backend restart.
+storage and can be searched from the Favorites tab. Click New word to start
+another round. The browser also remembers the last 100 completed solo words
+and asks the API to exclude them, including after a reload or backend restart.
 

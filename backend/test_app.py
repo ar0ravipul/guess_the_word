@@ -200,7 +200,7 @@ def test_solo_skips_words_from_persisted_browser_history():
         start = client.post(
             "/api/solo",
             headers=auth(token),
-            json={"level": "medium", "excluded_words": ["garden", "bad"]},
+            json={"age": 10, "excluded_words": ["garden", "bad"]},
         )
 
     assert start.status_code == 200
